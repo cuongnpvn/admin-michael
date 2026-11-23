@@ -1,5 +1,5 @@
 import { lectureQuestionSection } from "@/lib/lectures/exercise-groups";
-import type { LectureExerciseKind } from "@/lib/lectures/exercise";
+import type { LectureExerciseKind, LectureTestPart } from "@/lib/lectures/exercise";
 import { emptyLectureQuestion } from "@/lib/lectures/options";
 import type { LectureQuestionInsert } from "@/lib/lectures/options";
 import {
@@ -14,14 +14,14 @@ export const outlineDraftKey = "draft";
 export type OutlineSectionData = {
 	title: string;
 	kind: LectureExerciseKind;
-	part?: "1" | "5";
+	part?: LectureTestPart;
 	questions: LectureQuestionInsert[];
 };
 
 export type SectionMeta = {
 	title: string;
 	kind: LectureExerciseKind;
-	part?: "1" | "5";
+	part?: LectureTestPart;
 };
 
 export type OutlineOpen =
@@ -53,8 +53,7 @@ export function writeOutlineSections(
 	return writeLectureSections(
 		sections.map((section) => ({
 			title: section.title,
-			part:
-				mode === "test" ? (section.part === "1" ? "1" : "5") : undefined,
+			part: mode === "test" ? (section.part ?? "5") : undefined,
 			questions: section.questions.map((question) => ({
 				...question,
 				kind: mode === "lesson" ? section.kind : "multiple_choice",
@@ -122,9 +121,9 @@ function fillText(parts: LectureQuestionInsert["payload"]["parts"]): string {
 
 export function questionIsSavable(
 	question: LectureQuestionInsert,
-	part?: "1" | "5",
+	part?: LectureTestPart,
 ): boolean {
-	if (part === "1") return Boolean(question.payload.bankQuestionId);
+	if (part && part !== "5") return Boolean(question.payload.bankQuestionId);
 	if (question.kind !== "multiple_choice") return true;
 	if (!question.stem.trim()) return false;
 	if (!question.correctOptionId) return false;
@@ -207,7 +206,7 @@ function readTestGroups(questions: LectureQuestionInsert[]): OutlineSectionData[
 	).map((section) => ({
 		title: section.title,
 		kind: "multiple_choice" as const,
-		part: section.part === "1" ? "1" : "5",
+		part: section.part ?? "5",
 		questions: section.questions,
 	}));
 }

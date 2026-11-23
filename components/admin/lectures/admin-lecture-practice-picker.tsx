@@ -175,7 +175,9 @@ export function AdminLecturePracticePicker({
               part="1"
               open={searchOpen}
               onOpenChange={setSearchOpen}
-              onFilled={(question) => {
+              onFilled={(questions) => {
+                const question = questions[0];
+                if (!question) return false;
                 const id = question.payload.bankQuestionId;
                 const number = question.payload.bankItemNumber;
                 if (!id || number == null || selectedIds.has(id)) return false;

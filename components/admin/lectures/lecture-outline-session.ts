@@ -28,7 +28,7 @@ export function saveDisabled(open: OutlineOpen, mode: OutlineMode): boolean {
 	if (!questionTouched(open) || open.mode !== "section" || !open.question) {
 		return false;
 	}
-	const part = mode === "test" ? (open.meta.part === "1" ? "1" : "5") : undefined;
+	const part = mode === "test" ? (open.meta.part ?? "5") : undefined;
 	return !questionIsSavable(open.question, part);
 }
 
@@ -66,7 +66,7 @@ export function persistOutlineOpen(
 	let questions = existing.questions;
 	let questionIndex = open.questionIndex;
 	if (questionTouched(open) && open.question) {
-		const part = mode === "test" ? (open.meta.part === "1" ? "1" : "5") : undefined;
+		const part = mode === "test" ? (open.meta.part ?? "5") : undefined;
 		if (!questionIsSavable(open.question, part)) {
 			return { ok: false, reason: "incomplete" };
 		}
@@ -128,7 +128,7 @@ export function sectionFromMeta(
 	return {
 		title: meta.title,
 		kind: mode === "lesson" ? meta.kind : "multiple_choice",
-		part: mode === "test" ? (meta.part === "1" ? "1" : "5") : undefined,
+		part: mode === "test" ? (meta.part ?? "5") : undefined,
 		questions,
 	};
 }

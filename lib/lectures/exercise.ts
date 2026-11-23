@@ -1,5 +1,6 @@
 import { parseQuestionExplanation } from "@/lib/content/question-explanation";
 import type { QuestionExplanation } from "@/lib/content/question-explanation";
+import type { QuestionTranslationEntry } from "@/types/ui";
 import { isLectureImageSrc } from "@/lib/lectures/sanitize-html";
 import { getClozeGuessStatus } from "@/lib/listening/cloze-guess";
 import { checkDictationAnswer } from "@/lib/listening/dictation-check";
@@ -48,6 +49,34 @@ export type FillPart =
   | { type: "text"; text: string }
   | { type: "blank"; id: string };
 
+export const LECTURE_TEST_PARTS = ["1", "2", "3", "4", "5", "6", "7"] as const;
+
+export type LectureTestPart = (typeof LECTURE_TEST_PARTS)[number];
+
+export type LecturePassageLayout = "single" | "double" | "triple";
+
+/** Official TOEIC item numbers for each part. */
+export const LECTURE_PART_RANGES: Record<
+  LectureTestPart,
+  readonly [number, number]
+> = {
+  "1": [1, 6],
+  "2": [7, 31],
+  "3": [32, 70],
+  "4": [71, 100],
+  "5": [101, 130],
+  "6": [131, 146],
+  "7": [147, 200],
+};
+
+const TOEIC_LAST_ITEM = 200;
+
+export interface LecturePassageCopy {
+  title: string;
+  content: string;
+  translations?: QuestionTranslationEntry[];
+}
+
 export interface LectureQuestionPayload {
   sentence: string;
   labels: HighlightLabel[];
@@ -58,14 +87,38 @@ export interface LectureQuestionPayload {
   section?: number;
   /** Exam-bank question this row was copied from. */
   bankQuestionId?: string;
-  /** Mini/final test section: Part 5 practice or Part 1 photograph. */
-  part?: "1" | "5";
-  /** Exam-bank ids used to rebuild a Part 1 photograph and audio. */
+  /** Mini/final test section. Parts 3–4 and 6–7 share a group stimulus. */
+  part?: LectureTestPart;
+  /** Exam-bank ids used to rebuild photographs and spoken audio. */
   bankBookId?: string;
   bankTestId?: string;
   bankItemNumber?: number;
+  /** Listening group id (parts 3–4) or passage-set id (parts 6–7). */
+  bankGroupId?: string;
+  /** Original parts 3–4 clip, kept if a question is later removed. */
+  groupAudioStart?: number;
+  groupAudioEnd?: number;
+  /** Spoken script for parts 2–4. */
+  transcript?: string;
+  /** English and Vietnamese lines copied from the exam bank. */
+  translations?: QuestionTranslationEntry[];
+  /** Parts 6–7 passage set, copied onto every question in the set. */
+  passages?: LecturePassageCopy[];
+  layout?: LecturePassageLayout;
   /** Public images-bucket photo shown with a multiple-choice stem. */
   imageUrl?: string;
+}
+
+export function isLectureTestPart(value: unknown): value is LectureTestPart {
+  return (
+    typeof value === "string" &&
+    (LECTURE_TEST_PARTS as readonly string[]).includes(value)
+  );
+}
+
+export function lecturePartItemNumbers(part: LectureTestPart): number[] {
+  const [start, end] = LECTURE_PART_RANGES[part];
+  return Array.from({ length: end - start + 1 }, (_, index) => start + index);
 }
 
 export interface LectureKeyAnswer {
@@ -143,18 +196,35 @@ export function parseLecturePayload(value: unknown): LectureQuestionPayload {
   if (typeof row.bankQuestionId === "string" && UUID_RE.test(row.bankQuestionId)) {
     payload.bankQuestionId = row.bankQuestionId;
   }
-  if (row.part === "1" || row.part === "5") payload.part = row.part;
+  if (isLectureTestPart(row.part)) payload.part = row.part;
   const bankBookId = lectureBankSlug(row.bankBookId);
   const bankTestId = lectureBankSlug(row.bankTestId);
   if (bankBookId) payload.bankBookId = bankBookId;
   if (bankTestId) payload.bankTestId = bankTestId;
+  const bankItemNumber = parseToeicItemNumber(row.bankItemNumber);
+  if (bankItemNumber != null) payload.bankItemNumber = bankItemNumber;
+  if (typeof row.bankGroupId === "string" && UUID_RE.test(row.bankGroupId)) {
+    payload.bankGroupId = row.bankGroupId;
+  }
+  const groupAudioStart = parseToeicItemNumber(row.groupAudioStart);
+  const groupAudioEnd = parseToeicItemNumber(row.groupAudioEnd);
   if (
-    typeof row.bankItemNumber === "number" &&
-    Number.isInteger(row.bankItemNumber) &&
-    row.bankItemNumber >= 1 &&
-    row.bankItemNumber <= 6
+    groupAudioStart != null &&
+    groupAudioEnd != null &&
+    groupAudioStart <= groupAudioEnd
   ) {
-    payload.bankItemNumber = row.bankItemNumber;
+    payload.groupAudioStart = groupAudioStart;
+    payload.groupAudioEnd = groupAudioEnd;
+  }
+  if (typeof row.transcript === "string" && row.transcript.trim()) {
+    payload.transcript = row.transcript;
+  }
+  const translations = parseTranslationEntries(row.translations);
+  if (translations.length > 0) payload.translations = translations;
+  const passages = parsePassages(row.passages);
+  if (passages.length > 0) payload.passages = passages;
+  if (row.layout === "single" || row.layout === "double" || row.layout === "triple") {
+    payload.layout = row.layout;
   }
   if (typeof row.imageUrl === "string" && isLectureImageSrc(row.imageUrl)) {
     payload.imageUrl = row.imageUrl;
@@ -226,10 +296,25 @@ export function publicPayload(
       ? { section: payload.section }
       : {}),
     ...(payload.bankQuestionId ? { bankQuestionId: payload.bankQuestionId } : {}),
-    ...(payload.part === "1" || payload.part === "5" ? { part: payload.part } : {}),
+    ...(payload.part ? { part: payload.part } : {}),
     ...(payload.bankBookId ? { bankBookId: payload.bankBookId } : {}),
     ...(payload.bankTestId ? { bankTestId: payload.bankTestId } : {}),
     ...(payload.bankItemNumber ? { bankItemNumber: payload.bankItemNumber } : {}),
+    ...(payload.bankGroupId ? { bankGroupId: payload.bankGroupId } : {}),
+    ...(payload.groupAudioStart != null && payload.groupAudioEnd != null
+      ? {
+          groupAudioStart: payload.groupAudioStart,
+          groupAudioEnd: payload.groupAudioEnd,
+        }
+      : {}),
+    ...(payload.transcript?.trim() ? { transcript: payload.transcript } : {}),
+    ...(payload.translations && payload.translations.length > 0
+      ? { translations: payload.translations }
+      : {}),
+    ...(payload.passages && payload.passages.length > 0
+      ? { passages: payload.passages }
+      : {}),
+    ...(payload.layout ? { layout: payload.layout } : {}),
     ...(payload.imageUrl ? { imageUrl: payload.imageUrl } : {}),
   };
   if (kind === "highlight") {
@@ -335,6 +420,50 @@ export function partsFromTemplate(
     blanks.push({ id, accepted: existing?.accepted ?? [""] });
   });
   return { parts, blanks };
+}
+
+function parseToeicItemNumber(value: unknown): number | undefined {
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > TOEIC_LAST_ITEM
+  ) {
+    return undefined;
+  }
+  return value;
+}
+
+function parseTranslationEntries(value: unknown): QuestionTranslationEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const entry = item as Record<string, unknown>;
+    if (typeof entry.english !== "string" || typeof entry.vietnamese !== "string") {
+      return [];
+    }
+    return [{ english: entry.english, vietnamese: entry.vietnamese }];
+  });
+}
+
+function parsePassages(value: unknown): LecturePassageCopy[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const passage = item as Record<string, unknown>;
+    if (typeof passage.title !== "string" || typeof passage.content !== "string") {
+      return [];
+    }
+    if (!passage.title.trim() && !passage.content.trim()) return [];
+    const translations = parseTranslationEntries(passage.translations);
+    return [
+      {
+        title: passage.title,
+        content: passage.content,
+        ...(translations.length > 0 ? { translations } : {}),
+      },
+    ];
+  });
 }
 
 function parseFillPart(value: unknown): FillPart[] {

@@ -17,7 +17,7 @@ import {
 	persistOutlineOpen,
 } from "@/components/admin/lectures/lecture-outline-session";
 import { copy } from "@/lib/copy/vi";
-import type { LectureExerciseKind } from "@/lib/lectures/exercise";
+import type { LectureExerciseKind, LectureTestPart } from "@/lib/lectures/exercise";
 import type { LectureQuestionInsert } from "@/lib/lectures/options";
 
 type Notice = string | null;
@@ -283,7 +283,10 @@ export function createOutlineActions(deps: {
 		});
 	}
 
-	function fillFromBank(question: LectureQuestionInsert) {
+	function fillFromBank(incoming: LectureQuestionInsert[]) {
+		if (incoming.length > 1) return insertBankGroup(incoming);
+		const question = incoming[0];
+		if (!question) return false;
 		const id = question.payload.bankQuestionId;
 		const except =
 			openRef.current.mode === "section"
@@ -295,6 +298,50 @@ export function createOutlineActions(deps: {
 			if (current.mode !== "section") return current;
 			return { ...current, question: { ...question, kind: "multiple_choice" } };
 		});
+	}
+
+	function insertBankGroup(incoming: LectureQuestionInsert[]) {
+		const current = openRef.current;
+		if (current.mode !== "section" || incoming.length === 0) return false;
+		const sectionIndex = keysRef.current.indexOf(current.key);
+		const section = sectionsRef.current[sectionIndex];
+		if (!section) return false;
+
+		const except = current.questionSnapshot?.payload.bankQuestionId;
+		const taken = bankIds(sectionsRef.current);
+		if (except) taken.delete(except);
+		for (const question of incoming) {
+			const id = question.payload.bankQuestionId;
+			if (id && taken.has(id)) return false;
+		}
+
+		const questions = [...section.questions];
+		const openIndex =
+			current.questionIsNew || current.questionIndex == null
+				? questions.length
+				: current.questionIndex;
+		if (current.questionIsNew || current.questionIndex == null) {
+			questions.push(...incoming);
+		} else {
+			questions.splice(openIndex, 1, ...incoming);
+		}
+
+		const nextSection: OutlineSectionData = {
+			...section,
+			title: current.meta.title,
+			kind: "multiple_choice",
+			part: current.meta.part,
+			questions,
+		};
+		commit(
+			sectionsRef.current.map((item, index) =>
+				index === sectionIndex ? nextSection : item,
+			),
+			keysRef.current,
+		);
+		setOpen(openSaved(current.key, nextSection, openIndex));
+		setFocus("question");
+		setNotice(null);
 	}
 
 	function setKind(kind: LectureExerciseKind) {
@@ -313,7 +360,7 @@ export function createOutlineActions(deps: {
 		});
 	}
 
-	function setPart(part: "1" | "5") {
+	function setPart(part: LectureTestPart) {
 		if (kindLocked) return;
 		setNotice(null);
 		setOpen((current) => {

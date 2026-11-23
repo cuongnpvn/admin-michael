@@ -3289,6 +3289,7 @@ export const copy = {
 				testSectionKind: "Dạng phần",
 				testSectionKindMcq: "Bài luyện tập",
 				testSectionKindPart1: "Part 1",
+				testSectionPart: (part: string) => `Part ${part}`,
 				searchBank: "Tìm kiếm",
 				searchConfirm: "Thêm câu",
 				addFromBank: "Từ Bộ đề Part 5",

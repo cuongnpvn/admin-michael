@@ -7,6 +7,7 @@ import {
 } from "@/components/admin/lectures/use-lecture-outline";
 import { copy } from "@/lib/copy/vi";
 import type { OutlineMode } from "@/components/admin/lectures/lecture-outline";
+import type { LectureTestPart } from "@/lib/lectures/exercise";
 import { cn } from "@/lib/utils";
 
 export function AdminLectureOutlineNav({
@@ -121,12 +122,10 @@ function SectionButton({
 
 function groupHint(
 	mode: OutlineMode,
-	part: "1" | "5" | undefined,
+	part: LectureTestPart | undefined,
 	kind: LectureOutlineController["sections"][number]["kind"],
 ): string {
 	const fields = copy.admin.lectures.fields;
-	if (mode === "test") {
-		return part === "1" ? fields.testSectionKindPart1 : fields.testSectionKindMcq;
-	}
+	if (mode === "test") return fields.testSectionPart(part ?? "5");
 	return fields.kinds[kind];
 }

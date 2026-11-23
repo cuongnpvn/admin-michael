@@ -13,7 +13,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { copy } from "@/lib/copy/vi";
-import type { LectureExerciseKind } from "@/lib/lectures/exercise";
+import {
+	LECTURE_TEST_PARTS,
+	type LectureExerciseKind,
+	type LectureTestPart,
+} from "@/lib/lectures/exercise";
+import type { LectureQuestionInsert } from "@/lib/lectures/options";
 import type { OutlineMode } from "@/components/admin/lectures/lecture-outline";
 import { cn } from "@/lib/utils";
 
@@ -63,7 +68,9 @@ export function AdminLectureOutlineDetail({
 		? outline.sections.length
 		: outline.keys.indexOf(open.key);
 	const meta = open.meta;
-	const part = mode === "test" ? (meta.part === "1" ? "1" : "5") : undefined;
+	const part: LectureTestPart | undefined =
+		mode === "test" ? (meta.part ?? "5") : undefined;
+	const bankOnly = part != null && part !== "5";
 	const question = open.mode === "section" ? open.question : null;
 	const questionIsNew = open.mode === "section" && open.questionIsNew;
 	const showQuestion = open.mode === "section" && question != null;
@@ -121,11 +128,14 @@ export function AdminLectureOutlineDetail({
 							value={part}
 							disabled={outline.kindLocked}
 							onChange={(event) =>
-								outline.setPart(event.target.value === "1" ? "1" : "5")
+								outline.setPart(event.target.value as LectureTestPart)
 							}
 						>
-							<option value="5">{fields.testSectionKindMcq}</option>
-							<option value="1">{fields.testSectionKindPart1}</option>
+							{LECTURE_TEST_PARTS.map((item) => (
+								<option key={item} value={item}>
+									{fields.testSectionPart(item)}
+								</option>
+							))}
 						</select>
 					) : (
 						<select
@@ -176,7 +186,7 @@ export function AdminLectureOutlineDetail({
 								type="button"
 								variant="outline"
 								size="sm"
-								data-outline-focus={part === "1" ? "" : undefined}
+								data-outline-focus={bankOnly ? "" : undefined}
 								onClick={() => setBankOpen(true)}
 							>
 								<Search className="size-3.5" />
@@ -184,18 +194,9 @@ export function AdminLectureOutlineDetail({
 							</Button>
 						) : null}
 					</div>
-					{part === "1" && question.payload.bankQuestionId ? (
-						<LecturePart1View payload={question.payload}>
-							<ul className="space-y-2 text-sm">
-								{question.options.map((option) => (
-									<li key={option.id}>
-										<span className="mr-2 font-semibold">{option.label}.</span>
-										{option.text}
-									</li>
-								))}
-							</ul>
-						</LecturePart1View>
-					) : part === "1" ? null : (
+					{bankOnly && question.payload.bankQuestionId ? (
+						<BankQuestionPreview question={question} />
+					) : bankOnly ? null : (
 						<AdminLectureQuestionKind
 							question={question}
 							index={sectionIndex * 100 + (open.questionIndex ?? outline.sections.length)}
@@ -245,6 +246,43 @@ export function AdminLectureOutlineDetail({
 				/>
 			) : null}
 		</section>
+	);
+}
+
+function BankQuestionPreview({ question }: { question: LectureQuestionInsert }) {
+	const payload = question.payload;
+	const options = (
+		<ul className="space-y-2 text-sm">
+			{question.options.map((option) => (
+				<li key={option.id}>
+					<span className="mr-2 font-semibold">{option.label}.</span>
+					{option.text}
+				</li>
+			))}
+		</ul>
+	);
+	if (payload.part === "1") {
+		return <LecturePart1View payload={payload}>{options}</LecturePart1View>;
+	}
+	return (
+		<div className="space-y-3">
+			{payload.transcript ? (
+				<p className="line-clamp-6 whitespace-pre-wrap text-sm text-muted-foreground">
+					{payload.transcript}
+				</p>
+			) : null}
+			{payload.passages?.map((passage, index) => (
+				<p
+					key={`${passage.title}-${index}`}
+					className="line-clamp-4 whitespace-pre-wrap text-sm text-muted-foreground"
+				>
+					{passage.title ? `${passage.title}. ` : ""}
+					{passage.content.replace(/<[^>]+>/g, " ")}
+				</p>
+			))}
+			{question.stem ? <p className="text-sm font-medium">{question.stem}</p> : null}
+			{options}
+		</div>
 	);
 }
 

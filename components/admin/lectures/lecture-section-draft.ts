@@ -1,16 +1,18 @@
 import { lectureQuestionSection } from "@/lib/lectures/exercise-groups";
+import { isLectureTestPart, type LectureTestPart } from "@/lib/lectures/exercise";
 import type { LectureQuestionInsert } from "@/lib/lectures/options";
 
 export type SectionDraft = {
   title: string;
   questions: LectureQuestionInsert[];
   /** Set by the mini/final test editor. Lesson sections leave this unset. */
-  part?: "1" | "5";
+  part?: LectureTestPart;
 };
 
-function sectionPart(questions: LectureQuestionInsert[]): "1" | "5" | undefined {
-  if (questions.some((question) => question.payload.part === "1")) return "1";
-  if (questions.some((question) => question.payload.part === "5")) return "5";
+function sectionPart(questions: LectureQuestionInsert[]): LectureTestPart | undefined {
+  for (const question of questions) {
+    if (isLectureTestPart(question.payload.part)) return question.payload.part;
+  }
   return undefined;
 }
 
@@ -53,9 +55,7 @@ export function writeLectureSections(
         ...question.payload,
         section: sectionNumber,
         groupTitle: title,
-        ...(section.part === "1" || section.part === "5"
-          ? { part: section.part }
-          : {}),
+        ...(section.part ? { part: section.part } : {}),
       },
     }));
   });

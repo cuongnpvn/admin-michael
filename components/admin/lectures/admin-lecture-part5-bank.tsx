@@ -1,17 +1,11 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { loadLectureBankCatalog, type LectureBankCatalog } from "@/lib/admin/lectures/bank-actions";
 import {
-  PART1_QUESTION_NUMBERS,
-  PART5_QUESTION_NUMBERS,
-} from "@/lib/classes/assignments/bank-types";
-import {
-  copyPart1QuestionByNumber,
-  copyPart5QuestionByNumber,
-  loadLectureBankCatalog,
-  type LectureBankCatalog,
-  type Part5QuestionCopy,
-} from "@/lib/admin/lectures/bank-actions";
+  copyLectureTestQuestions,
+  type LectureBankCopy,
+} from "@/lib/admin/lectures/copy-test-questions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,10 +22,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { copy } from "@/lib/copy/vi";
+import {
+  lecturePartItemNumbers,
+  type LectureTestPart,
+} from "@/lib/lectures/exercise";
 import { emptyLectureQuestion } from "@/lib/lectures/options";
 import type { LectureQuestionInsert } from "@/lib/lectures/options";
 
-function questionFromCopy(source: Part5QuestionCopy): LectureQuestionInsert {
+function questionFromCopy(source: LectureBankCopy): LectureQuestionInsert {
   const question = emptyLectureQuestion(1);
   const options = source.options.map((option) => ({
     id: crypto.randomUUID(),
@@ -47,13 +45,22 @@ function questionFromCopy(source: Part5QuestionCopy): LectureQuestionInsert {
     explanation: source.explanation,
     payload: {
       ...question.payload,
+      part: source.part,
       bankQuestionId: source.bankQuestionId,
-      ...(source.part ? { part: source.part } : {}),
-      ...(source.bankBookId ? { bankBookId: source.bankBookId } : {}),
-      ...(source.bankTestId ? { bankTestId: source.bankTestId } : {}),
-      ...(source.bankItemNumber != null
-        ? { bankItemNumber: source.bankItemNumber }
+      bankBookId: source.bankBookId,
+      bankTestId: source.bankTestId,
+      bankItemNumber: source.bankItemNumber,
+      ...(source.bankGroupId ? { bankGroupId: source.bankGroupId } : {}),
+      ...(source.groupAudioStart != null
+        ? { groupAudioStart: source.groupAudioStart }
         : {}),
+      ...(source.groupAudioEnd != null
+        ? { groupAudioEnd: source.groupAudioEnd }
+        : {}),
+      ...(source.transcript ? { transcript: source.transcript } : {}),
+      ...(source.translations?.length ? { translations: source.translations } : {}),
+      ...(source.passages?.length ? { passages: source.passages } : {}),
+      ...(source.layout ? { layout: source.layout } : {}),
     },
   };
 }
@@ -66,8 +73,8 @@ export function AdminLecturePart5SearchDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onFilled: (question: LectureQuestionInsert) => void | false;
-  part?: "1" | "5";
+  onFilled: (questions: LectureQuestionInsert[]) => void | false;
+  part?: LectureTestPart;
 }) {
   const [catalog, setCatalog] = useState<LectureBankCatalog | null>(null);
   const [bookId, setBookId] = useState("");
@@ -78,7 +85,7 @@ export function AdminLecturePart5SearchDialog({
   const tests = bookId ? (catalog?.testsByBookId[bookId] ?? []) : [];
   const fields = copy.admin.lectures.fields;
   const bank = copy.classes.assignments.editor;
-  const numbers = part === "1" ? PART1_QUESTION_NUMBERS : PART5_QUESTION_NUMBERS;
+  const numbers = lecturePartItemNumbers(part);
   const parsed = Number(questionNo);
   const canSearch =
     Boolean(bookId && testId) &&
@@ -101,15 +108,12 @@ export function AdminLecturePart5SearchDialog({
     if (!canSearch) return;
     setError(null);
     startTransition(async () => {
-      const result =
-        part === "1"
-          ? await copyPart1QuestionByNumber(bookId, testId, parsed)
-          : await copyPart5QuestionByNumber(bookId, testId, parsed);
+      const result = await copyLectureTestQuestions(bookId, testId, part, parsed);
       if (!result.ok) {
         setError(result.error);
         return;
       }
-      if (onFilled(questionFromCopy(result.data)) === false) {
+      if (onFilled(result.data.map(questionFromCopy)) === false) {
         setError(fields.practiceAdded);
         return;
       }
