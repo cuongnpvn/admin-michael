@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import { AdminLectureOutlineChips } from "@/components/admin/lectures/admin-lecture-outline-chips";
 import { questionOffset } from "@/components/admin/lectures/admin-lecture-outline-chips";
 import { AdminLecturePart5SearchDialog } from "@/components/admin/lectures/admin-lecture-part5-bank";
@@ -35,7 +35,6 @@ export function AdminLectureOutlineDetail({
 	const clearFocusRef = useRef(outline.clearFocus);
 	clearFocusRef.current = outline.clearFocus;
 	const fields = copy.admin.lectures.fields;
-	const itemLabel = mode === "lesson" ? fields.midLectureItem : fields.outlineSection;
 	const [bankOpen, setBankOpen] = useState(false);
 	const open = outline.open;
 
@@ -86,25 +85,9 @@ export function AdminLectureOutlineDetail({
 		<section
 			ref={paneRef}
 			className={cn(
-				"min-w-0 flex-1 scroll-mt-4 space-y-4 rounded-[16px] border p-4",
-				newItem ? "border-dashed border-border" : "border-border",
+				"min-w-0 flex-1 scroll-mt-4 space-y-4",
 			)}
 		>
-			<div className="flex flex-wrap items-start justify-between gap-3">
-				<h3 className="text-sm font-semibold">
-					{itemLabel(sectionIndex + 1, meta.title)}
-				</h3>
-				{draft ? null : (
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => outline.removeSection(open.key)}
-					>
-						{mode === "lesson" ? fields.deleteMidLecture : fields.deleteSection}
-					</Button>
-				)}
-			</div>
 			<div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-end">
 				<div className="space-y-2">
 					<Label htmlFor="outline-section-title">
@@ -156,7 +139,7 @@ export function AdminLectureOutlineDetail({
 					)}
 				</div>
 			</div>
-			<div className="lg:hidden">
+			<div>
 				<AdminLectureOutlineChips
 					sections={outline.sections}
 					sectionIndex={sectionIndex}
@@ -218,8 +201,15 @@ export function AdminLectureOutlineDetail({
 					</Button>
 				) : null}
 				{open.mode === "section" && !questionIsNew && open.questionIndex != null ? (
-					<Button type="button" variant="outline" size="sm" onClick={outline.removeQuestion}>
-						{fields.deleteQuestion}
+					<Button
+						type="button"
+						variant="outline"
+						size="icon"
+						aria-label={fields.deleteQuestion}
+						title={fields.deleteQuestion}
+						onClick={outline.removeQuestion}
+					>
+						<Trash2 className="size-4" />
 					</Button>
 				) : null}
 				{outline.unfinished ? (

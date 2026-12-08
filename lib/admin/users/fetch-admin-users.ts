@@ -1,6 +1,6 @@
 import { requireAdminSession } from "@/lib/admin/auth/require-admin";
 import type { AdminUsersQuery } from "@/lib/admin/users/admin-users-query";
-import type { AdminUserRow } from "@/lib/admin/users/types";
+import type { AdminUserCourse, AdminUserRow } from "@/lib/admin/users/types";
 import type { SubscriptionPlan } from "@/lib/entitlements/types";
 
 type AdminListUsersRow = {
@@ -11,6 +11,8 @@ type AdminListUsersRow = {
   plan: SubscriptionPlan;
   subscription_status: "active" | "canceled" | "expired" | "past_due" | null;
   current_period_end: string | null;
+  joined_at: string;
+  courses: unknown;
   total_count: number | string;
 };
 
@@ -20,6 +22,17 @@ export type AdminUsersPage = {
   page: number;
   pageSize: number;
 };
+
+function mapCourses(value: unknown): AdminUserCourse[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const slug = (item as { slug?: unknown })?.slug;
+    const endsAt = (item as { ends_at?: unknown })?.ends_at;
+    return typeof slug === "string" && typeof endsAt === "string"
+      ? [{ slug, endsAt }]
+      : [];
+  });
+}
 
 function mapRow(row: AdminListUsersRow): AdminUserRow {
   const email = row.email?.trim() || null;
@@ -31,6 +44,8 @@ function mapRow(row: AdminListUsersRow): AdminUserRow {
     plan: row.plan === "pro" ? "pro" : "free",
     subscriptionStatus: row.subscription_status,
     currentPeriodEnd: row.current_period_end,
+    joinedAt: row.joined_at,
+    courses: mapCourses(row.courses),
   };
 }
 
@@ -45,8 +60,12 @@ export async function fetchAdminUsers(
     p_limit: query.pageSize,
     p_sort: query.sort,
     p_ascending: query.dir === "asc",
-    p_plan: query.plan,
+    p_types: query.types,
     p_query: query.q,
+    p_joined_from: query.joinedFrom || null,
+    p_joined_to: query.joinedTo || null,
+    p_expires_from: query.expiresFrom || null,
+    p_expires_to: query.expiresTo || null,
   });
 
   if (error) throw error;

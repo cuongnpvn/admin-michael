@@ -1,29 +1,32 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { CheckSquare, Square } from "lucide-react";
 import { AdminUsersPagination } from "@/components/admin/users/admin-users-pagination";
 import { AdminUsersTableHeader } from "@/components/admin/users/admin-users-table-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableRow,
-} from "@/components/ui/table";
-import {
+  downgradeUsersToFree,
+  fetchAllMatchingUserIds,
   setUserSubscriptionPlan,
   upgradeUsersToPro,
 } from "@/lib/admin/users/actions";
 import {
   adminUsersHref,
+  hasAdminUsersFilters,
   type AdminUsersQuery,
 } from "@/lib/admin/users/admin-users-query";
 import type { AdminUserRow } from "@/lib/admin/users/types";
+import type { SubscriptionPlan } from "@/lib/entitlements/types";
 import { copy } from "@/lib/copy/vi";
 
-const EMAIL_SEARCH_DEBOUNCE_MS = 400;
+const COURSE_LABELS: Record<string, string> = {
+  "350-plus": copy.admin.users.filters.types.course350,
+  "550-plus": copy.admin.users.filters.types.course550,
+};
 
 interface AdminUsersListProps {
   users: AdminUserRow[];
@@ -33,13 +36,18 @@ interface AdminUsersListProps {
   query: AdminUsersQuery;
 }
 
-function formatPeriodEnd(value: string | null): string {
-  if (!value) return copy.admin.users.noExpiry;
+function formatDate(value: string): string {
   try {
-    return new Date(value).toLocaleDateString("vi-VN");
+    return new Date(value).toLocaleDateString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+    });
   } catch {
     return value;
   }
+}
+
+function formatPeriodEnd(value: string | null): string {
+  return value ? formatDate(value) : copy.admin.users.noExpiry;
 }
 
 export function AdminUsersList({
@@ -51,46 +59,27 @@ export function AdminUsersList({
 }: AdminUsersListProps) {
   const router = useRouter();
   const [isBusy, setIsBusy] = useState(false);
-  const [emailQuery, setEmailQuery] = useState(query.q);
-  const [emailSearchOpen, setEmailSearchOpen] = useState(query.q.length > 0);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const emailInputRef = useRef<HTMLInputElement>(null);
+  const [isSelectingAll, setIsSelectingAll] = useState(false);
+  // id -> plan at the time it was selected; survives paging and sorting.
+  const [selected, setSelected] = useState<Map<string, SubscriptionPlan>>(
+    new Map(),
+  );
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const hasFilters = query.plan !== "all" || query.q.length > 0;
-
-  useEffect(() => {
-    setEmailQuery(query.q);
-    setEmailSearchOpen((open) => open || query.q.length > 0);
-  }, [query.q]);
-
-  useEffect(() => {
-    if (emailSearchOpen) emailInputRef.current?.focus();
-  }, [emailSearchOpen]);
-
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [query.page, query.sort, query.dir, query.plan, query.q]);
-
-  useEffect(() => {
-    if (emailQuery.trim() === query.q) return;
-    const timeout = window.setTimeout(() => {
-      router.replace(
-        adminUsersHref({ ...query, q: emailQuery.trim(), page: 1 }),
-      );
-    }, EMAIL_SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timeout);
-  }, [emailQuery, query, router]);
+  const hasFilters = hasAdminUsersFilters(query);
 
   const selectedFreeCount = useMemo(() => {
     let count = 0;
-    for (const user of users) {
-      if (selectedIds.has(user.id) && user.plan === "free") count += 1;
-    }
+    for (const plan of selected.values()) if (plan === "free") count += 1;
     return count;
-  }, [selectedIds, users]);
+  }, [selected]);
+
+  const selectedProCount = selected.size - selectedFreeCount;
+  // Viewing paid users only (Pro / course filters, no Free) -> bulk action is Down Free.
+  const showDownFree = query.types.length > 0 && !query.types.includes("free");
 
   const allPageSelected =
-    users.length > 0 && users.every((user) => selectedIds.has(user.id));
+    users.length > 0 && users.every((user) => selected.has(user.id));
+  const allMatchingSelected = total > 0 && selected.size >= total;
 
   function navigate(next: AdminUsersQuery) {
     router.replace(adminUsersHref(next));
@@ -104,37 +93,58 @@ export function AdminUsersList({
         window.alert(result.error);
         return;
       }
+      setSelected((previous) =>
+        previous.has(userId) ? new Map(previous).set(userId, plan) : previous,
+      );
       router.refresh();
     } finally {
       setIsBusy(false);
     }
   }
 
-  function toggleRow(userId: string, checked: boolean) {
-    setSelectedIds((previous) => {
-      const next = new Set(previous);
-      if (checked) next.add(userId);
-      else next.delete(userId);
+  function toggleRow(user: AdminUserRow, checked: boolean) {
+    setSelected((previous) => {
+      const next = new Map(previous);
+      if (checked) next.set(user.id, user.plan);
+      else next.delete(user.id);
       return next;
     });
   }
 
-  function toggleSelectAll(checked: boolean) {
-    setSelectedIds((previous) => {
-      const next = new Set(previous);
-      if (checked) {
-        for (const user of users) next.add(user.id);
-      } else {
-        for (const user of users) next.delete(user.id);
+  function toggleSelectPage(checked: boolean) {
+    setSelected((previous) => {
+      const next = new Map(previous);
+      for (const user of users) {
+        if (checked) next.set(user.id, user.plan);
+        else next.delete(user.id);
       }
       return next;
     });
   }
 
+  /** Select (or clear) every user matching the filters, across all pages. */
+  async function handleToggleSelectAllMatching() {
+    if (allMatchingSelected) {
+      setSelected(new Map());
+      return;
+    }
+    setIsSelectingAll(true);
+    try {
+      const result = await fetchAllMatchingUserIds(query);
+      if (!result.ok) {
+        window.alert(result.error);
+        return;
+      }
+      setSelected(new Map(result.users.map((user) => [user.id, user.plan])));
+    } finally {
+      setIsSelectingAll(false);
+    }
+  }
+
   async function handleUpgradeSelected() {
-    const freeIds = users
-      .filter((user) => selectedIds.has(user.id) && user.plan === "free")
-      .map((user) => user.id);
+    const freeIds = [...selected]
+      .filter(([, plan]) => plan === "free")
+      .map(([id]) => id);
 
     if (freeIds.length === 0) {
       window.alert(copy.admin.users.errors.noFreeSelected);
@@ -148,7 +158,34 @@ export function AdminUsersList({
         window.alert(result.error);
         return;
       }
-      setSelectedIds(new Set());
+      setSelected(new Map());
+      router.refresh();
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  async function handleDowngradeSelected() {
+    const proIds = [...selected]
+      .filter(([, plan]) => plan === "pro")
+      .map(([id]) => id);
+
+    if (proIds.length === 0) {
+      window.alert(copy.admin.users.errors.noProSelected);
+      return;
+    }
+    if (!window.confirm(copy.admin.users.confirmDownFree(proIds.length))) {
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const result = await downgradeUsersToFree(proIds);
+      if (!result.ok) {
+        window.alert(result.error);
+        return;
+      }
+      setSelected(new Map());
       router.refresh();
     } finally {
       setIsBusy(false);
@@ -165,22 +202,66 @@ export function AdminUsersList({
 
   return (
     <div className="space-y-4">
-      <div className="flex h-9 items-center justify-end gap-3">
-        {selectedIds.size > 1 ? (
-          <>
-            <span className="text-sm text-muted-foreground">
-              {copy.admin.users.selectedCount(selectedIds.size)}
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              disabled={isBusy || selectedFreeCount === 0}
-              onClick={handleUpgradeSelected}
-            >
-              {copy.admin.users.upPro}
-            </Button>
-          </>
-        ) : null}
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isSelectingAll || total === 0}
+          onClick={handleToggleSelectAllMatching}
+        >
+          {allMatchingSelected ? (
+            <Square className="size-4" />
+          ) : (
+            <CheckSquare className="size-4" />
+          )}
+          {isSelectingAll
+            ? copy.admin.users.selectingAll
+            : allMatchingSelected
+              ? copy.admin.users.deselectAll
+              : copy.admin.users.selectAllMatching(total)}
+        </Button>
+        <div className="flex items-center gap-3">
+          {selected.size > 0 ? (
+            <>
+              <span className="text-sm text-muted-foreground">
+                {copy.admin.users.selectedCount(selected.size)}
+              </span>
+              {!allMatchingSelected ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSelected(new Map())}
+                >
+                  {copy.admin.users.deselectAll}
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+          {selected.size > 1 ? (
+            showDownFree ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isBusy || selectedProCount === 0}
+                onClick={handleDowngradeSelected}
+              >
+                {copy.admin.users.downFree}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isBusy || selectedFreeCount === 0}
+                onClick={handleUpgradeSelected}
+              >
+                {copy.admin.users.upPro}
+              </Button>
+            )
+          ) : null}
+        </div>
       </div>
 
       <div className="min-w-0 overflow-x-auto rounded-[16px] border border-border">
@@ -188,28 +269,23 @@ export function AdminUsersList({
           <colgroup>
             <col className="w-12" />
             <col />
-            <col className="w-28" />
-            <col className="w-32" />
+            <col className="w-40" />
+            <col className="w-36" />
+            <col className="w-40" />
             <col className="w-36" />
           </colgroup>
           <AdminUsersTableHeader
             query={query}
-            emailQuery={emailQuery}
-            emailSearchOpen={emailSearchOpen}
-            emailInputRef={emailInputRef}
             allPageSelected={allPageSelected}
             hasRows={users.length > 0}
-            onToggleSelectAll={toggleSelectAll}
-            onToggleEmailSearch={() => setEmailSearchOpen((open) => !open)}
-            onEmailQueryChange={setEmailQuery}
-            onCloseEmailSearch={() => setEmailSearchOpen(false)}
+            onToggleSelectAll={toggleSelectPage}
             onQueryChange={navigate}
           />
           <TableBody>
             {users.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={5}
+                  colSpan={6}
                   className="py-8 text-center text-sm text-muted-foreground"
                 >
                   {copy.admin.emptyTable}
@@ -221,9 +297,9 @@ export function AdminUsersList({
                   <TableCell>
                     <input
                       type="checkbox"
-                      checked={selectedIds.has(user.id)}
+                      checked={selected.has(user.id)}
                       onChange={(event) =>
-                        toggleRow(user.id, event.target.checked)
+                        toggleRow(user, event.target.checked)
                       }
                       className="size-4 rounded border-border"
                       aria-label={copy.admin.users.selectRow}
@@ -248,11 +324,37 @@ export function AdminUsersList({
                         ? copy.admin.users.planPro
                         : copy.admin.users.planFree}
                     </Badge>
+                    {user.courses.length > 0 ? (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {user.courses.map((course) => (
+                          <Badge
+                            key={course.slug}
+                            variant="outline"
+                            className="text-xs"
+                          >
+                            {COURSE_LABELS[course.slug] ?? course.slug}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                    {user.plan === "pro"
-                      ? formatPeriodEnd(user.currentPeriodEnd)
-                      : "—"}
+                    {formatDate(user.joinedAt)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                    <div>
+                      {user.plan === "pro"
+                        ? formatPeriodEnd(user.currentPeriodEnd)
+                        : "—"}
+                    </div>
+                    {user.courses.map((course) => (
+                      <div key={course.slug} className="text-xs">
+                        {copy.admin.users.courseExpiry(
+                          COURSE_LABELS[course.slug] ?? course.slug,
+                          formatDate(course.endsAt),
+                        )}
+                      </div>
+                    ))}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-right">
                     <div className="flex justify-end gap-2">
@@ -288,9 +390,7 @@ export function AdminUsersList({
       <AdminUsersPagination
         page={page}
         pageCount={pageCount}
-        onPageChange={(nextPage) =>
-          navigate({ ...query, q: emailQuery.trim(), page: nextPage })
-        }
+        onPageChange={(nextPage) => navigate({ ...query, page: nextPage })}
       />
     </div>
   );

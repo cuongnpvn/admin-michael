@@ -215,8 +215,12 @@ export type Database = {
           p_limit?: number;
           p_sort?: string;
           p_ascending?: boolean;
-          p_plan?: string;
+          p_types?: string[];
           p_query?: string;
+          p_joined_from?: string | null;
+          p_joined_to?: string | null;
+          p_expires_from?: string | null;
+          p_expires_to?: string | null;
         };
         Returns: {
           id: string;
@@ -226,7 +230,23 @@ export type Database = {
           plan: Database["public"]["Enums"]["subscription_plan"];
           subscription_status: Database["public"]["Enums"]["subscription_status"] | null;
           current_period_end: string | null;
+          joined_at: string;
+          courses: Json;
           total_count: number;
+        }[];
+      };
+      admin_list_user_ids: {
+        Args: {
+          p_types?: string[];
+          p_query?: string;
+          p_joined_from?: string | null;
+          p_joined_to?: string | null;
+          p_expires_from?: string | null;
+          p_expires_to?: string | null;
+        };
+        Returns: {
+          id: string;
+          plan: Database["public"]["Enums"]["subscription_plan"];
         }[];
       };
       get_full_exam_score_stats: {

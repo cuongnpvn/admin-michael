@@ -3031,10 +3031,33 @@ export const copy = {
 			setPro: "Cấp Pro",
 			setFree: "Hạ Free",
 			upPro: "Up Pro",
+			downFree: "Down Free",
+			confirmDownFree: (count: number) =>
+				`Hạ ${count} người dùng về Free? Gói đang hoạt động sẽ bị hủy.`,
 			filterAll: "Tất cả",
 			searchEmail: "Tìm theo email…",
+			searchPlaceholder: "Tìm theo tên hoặc email…",
+			filters: {
+				subscriptionType: "Loại gói",
+				joinedRange: "Ngày tham gia",
+				expiresRange: "Ngày hết hạn",
+				from: "Từ ngày",
+				to: "Đến ngày",
+				clear: "Xóa bộ lọc",
+				types: {
+					free: "Free",
+					pro: "Pro",
+					course350: "Khóa 350+",
+					course550: "Khóa 550+",
+				},
+			},
+			resultCount: (count: number) => `${count} người dùng`,
+			courseExpiry: (label: string, date: string) => `${label}: ${date}`,
 			selectedCount: (count: number) => `Đã chọn ${count}`,
 			selectAll: "Chọn tất cả trên trang này",
+			selectAllMatching: (count: number) => `Chọn tất cả (${count})`,
+			selectingAll: "Đang chọn…",
+			deselectAll: "Bỏ chọn tất cả",
 			selectRow: "Chọn người dùng",
 			sortBy: (column: string, direction: "asc" | "desc") =>
 				`Sắp xếp ${column} ${direction === "asc" ? "tăng dần" : "giảm dần"}`,
@@ -3046,6 +3069,7 @@ export const copy = {
 				user: "Người dùng",
 				plan: "Gói",
 				periodEnd: "Hết hạn",
+				joined: "Ngày tham gia",
 				actions: "Thao tác",
 			},
 			errors: {
@@ -3054,6 +3078,7 @@ export const copy = {
 				userRequired: "Thiếu user id.",
 				invalidPlan: "Gói không hợp lệ.",
 				noFreeSelected: "Không có người dùng Free trong lựa chọn.",
+				noProSelected: "Không có người dùng Pro (không phải admin) trong lựa chọn.",
 				generic: "Có lỗi xảy ra. Vui lòng thử lại.",
 			},
 		},
@@ -3282,11 +3307,12 @@ export const copy = {
 					title.trim()
 						? `mid-lecture ${index} · ${title.trim()}`
 						: `mid-lecture ${index}`,
-				addSection: "Thêm phần",
-				sectionTitle: "Tên phần",
+				addSection: "Thêm bài tập",
+				editSection: "Sửa bài tập",
+				sectionTitle: "Tên bài tập",
 				addQuestion: "Thêm câu",
 				testSections: "Nội dung test",
-				testSectionKind: "Dạng phần",
+				testSectionKind: "Dạng bài tập",
 				testSectionKindMcq: "Bài luyện tập",
 				testSectionKindPart1: "Part 1",
 				testSectionPart: (part: string) => `Part ${part}`,
@@ -3305,9 +3331,9 @@ export const copy = {
 				questionNumber: (number: number) => `Câu ${number}`,
 				outlineSection: (index: number, title: string) =>
 					title.trim()
-						? `Phần ${index} · ${title.trim()}`
-						: `Phần ${index}`,
-				saveSection: "Lưu phần",
+						? `Bài tập ${index} · ${title.trim()}`
+						: `Bài tập ${index}`,
+				saveSection: "Lưu bài tập",
 				discardItem: "Bỏ",
 				discardChanges: "Bỏ thay đổi",
 				saveQuestion: "Lưu câu",
@@ -3320,16 +3346,16 @@ export const copy = {
 					"Đổi dạng bài cho cả mid-lecture? Mọi câu trong mid-lecture này sẽ dùng dạng mới.",
 				deleteQuestion: "Xóa câu",
 				deleteQuestionConfirm: "Xóa câu này?",
-				deleteSection: "Xóa phần",
+				deleteSection: "Xóa bài tập",
 				deleteSectionConfirm: (count: number) =>
 					count > 0
-						? `Xóa phần này và ${count} câu?`
-						: "Xóa phần này?",
+						? `Xóa bài tập này và ${count} câu?`
+						: "Xóa bài tập này?",
 				unsavedChoice:
 					"Mục đang mở chưa được lưu. OK để lưu và tiếp tục, Cancel để bỏ thay đổi và tiếp tục.",
 				unsavedBlock: "Lưu hoặc bỏ mục đang mở trước khi lưu bài.",
 				questionIncomplete: "Hoàn thành câu trước khi lưu.",
-				sectionNoQuestions: "Chưa có câu trong phần này.",
+				sectionNoQuestions: "Chưa có câu trong bài tập này.",
 				stem: "Câu hỏi",
 				kind: "Dạng bài",
 				kinds: {
